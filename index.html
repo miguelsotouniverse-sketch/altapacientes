@@ -1045,27 +1045,42 @@ function storeIneImage(ctx, tipo, dataUrl) {
 function showIneImage(ctx, tipo, urlOrDataUrl, fromServer) {
   const card = $(ctx + '-ine-' + tipo);
   card.classList.add('has-image');
-  // Convertir URL de Drive a thumbnail visible en <img>
-  let imgSrc = urlOrDataUrl;
-  let openUrl = urlOrDataUrl;
-  if (fromServer && /drive\.google\.com/.test(urlOrDataUrl)) {
-    const m = urlOrDataUrl.match(/\/d\/([A-Za-z0-9_-]+)/);
-    if (m) {
-      const fileId = m[1];
-      imgSrc = 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1200';
-      openUrl = 'https://drive.google.com/file/d/' + fileId + '/view';
-    }
-  }
+  // Las INE son privadas en Drive: la imagen la entrega el sistema con la sesión de quien entró.
+  const pedir = fromServer && /drive\.google\.com/.test(urlOrDataUrl);
+  const imgSrc = pedir ? '' : urlOrDataUrl;
   card.innerHTML = `
     <div class="ine-label">${tipo === 'frente' ? 'Frente' : 'Reverso'}${fromServer ? ' (ya en sistema)' : ' (capturada)'}</div>
-    <a href="${openUrl}" target="_blank" rel="noopener" title="Abrir en Drive">
-      <img src="${imgSrc}" class="ine-preview" alt="" style="cursor: zoom-in;">
-    </a>
+    <div class="ine-estado">${pedir ? 'Cargando foto…' : ''}</div>
+    <img ${imgSrc ? `src="${imgSrc}"` : ''} class="ine-preview" alt="" title="Ver en grande" style="cursor: zoom-in;${pedir ? ' display: none;' : ''}" onclick="verIneGrande(this.src)">
     <div class="ine-actions">
       <button type="button" class="btn btn-secondary" onclick="abrirCamara('${ctx}','${tipo}')">Volver a tomar</button>
       <label class="btn btn-ghost" style="cursor: pointer;">Subir otra<input type="file" accept="image/*" style="display: none;" onchange="subirArchivo(event,'${ctx}','${tipo}')"></label>
     </div>
   `;
+  if (pedir) cargarInePrivada(card, tipo);
+}
+
+async function cargarInePrivada(card, tipo) {
+  const id = editingId;
+  const estado = card.querySelector('.ine-estado');
+  const img = card.querySelector('.ine-preview');
+  const res = await callAPI('verINE', { id, tipo });
+  if (editingId !== id || !card.contains(img)) return; // ya se abrió otro paciente o se tomó otra foto
+  if (!res.ok || !res.imagen) { estado.textContent = 'No se pudo cargar la foto: ' + (res.error || 'intenta de nuevo'); return; }
+  img.src = res.imagen;
+  img.style.display = '';
+  estado.textContent = '';
+}
+
+function verIneGrande(src) {
+  const f = document.createElement('div');
+  f.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+  const i = document.createElement('img');
+  i.src = src;
+  i.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain';
+  f.appendChild(i);
+  f.onclick = () => f.remove();
+  document.body.appendChild(f);
 }
 
 function resetIneCard(ctx, tipo) {
